@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Study Hub Lite | Pro Viewer</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #00c07f; 
+            --secondary: #6366f1; 
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+        }
+
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Inter', sans-serif; }
+        body { background: var(--bg); color: var(--text); overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+
+        /* Smooth Loader */
+        #loader { position: fixed; top:0; left:0; width:100%; height:3px; background: rgba(0,0,0,0.05); z-index: 9999; }
+        #loader-bar { width: 0%; height:100%; background: var(--primary); transition: 0.4s ease; }
+
+        header { padding: 30px 20px; text-align: center; background: white; border-bottom: 1px solid #e2e8f0; }
+        .logo { 
+            font-size: 26px; font-weight: 800; letter-spacing: -1px; 
+            background: linear-gradient(45deg, var(--secondary), var(--primary)); 
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; 
+            cursor: pointer; user-select: none;
+        }
+        
+        .search-box { max-width: 500px; margin: 15px auto 0; }
+        .search-box input { width: 100%; padding: 12px 20px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f1f5f9; outline: none; }
+
+        .container { max-width: 600px; margin: 20px auto; padding: 0 15px; }
+        
+        .card { 
+            background: var(--card-bg); margin-bottom: 12px; padding: 16px; 
+            border-radius: 16px; display: flex; align-items: center; 
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); cursor: pointer; border: 1px solid #f1f5f9;
+        }
+        .icon-box { width: 45px; height: 45px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-right: 15px; color: white; flex-shrink: 0; }
+        
+        /* Advanced Viewer */
+        #viewer { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#000; z-index:9000; }
+        .viewer-header { position: absolute; top: 0; width: 100%; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.8); z-index: 9002; backdrop-filter: blur(10px); color: white; }
+        .btn-v { background: rgba(255,255,255,0.2); color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 700; }
+        
+        .media-stage { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        #view-img { max-width: 100%; height: auto; transition: transform 0.3s ease; cursor: zoom-in; }
+        #view-frame { width: 100%; height: 100%; border: none; background: white; padding-top: 60px; }
+
+        .admin-bar { background: #0f172a; color: white; padding: 10px; text-align: center; font-size: 12px; display: none; }
+        .hidden { display: none !important; }
+        
+        .bg-green { background: #00c07f; } .bg-blue { background: #6366f1; } .bg-pink { background: #f43f5e; } .bg-orange { background: #f59e0b; }
+    </style>
+</head>
+<body>
+
+<div id="loader"><div id="loader-bar"></div></div>
+<div id="adminPanel" class="admin-bar">
+    🛡️ ADMIN ACTIVE | <span onclick="addSubject()" style="text-decoration: underline; cursor:pointer; margin-left:10px;">+ New Subject</span>
+</div>
+
+<header>
+    <div class="logo" id="mainLogo">STUDY HUB LITE</div>
+    <div class="search-box"><input type="text" id="mSearch" placeholder="Search resources..." onkeyup="doSearch()"></div>
+</header>
+
+<div class="container" id="mainGrid"></div>
+
+<div class="container hidden" id="unitArea">
+    <button onclick="hideUnits()" style="margin-bottom: 20px; border:none; background:none; color:var(--secondary); font-weight:700; cursor:pointer;">
+        <i class="fa-solid fa-arrow-left"></i> BACK
+    </button>
+    <h2 id="unitTitle"></h2>
+    <div id="unitList" style="margin-top:15px;"></div>
+</div>
+
+<div id="viewer">
+    <div class="viewer-header">
+        <span id="vFileName">File View</span>
+        <div style="display:flex; gap:8px;">
+            <button class="btn-v" id="zoomBtn" onclick="toggleZoom()" style="display:none;"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+            <button class="btn-v" onclick="goFull()"><i class="fa-solid fa-expand"></i></button>
+            <button class="btn-v" onclick="closeViewer()" style="background:#ef4444;">CLOSE</button>
+        </div>
+    </div>
+    <div class="media-stage" id="mediaStage">
+        <img id="view-img" src="" alt="View">
+        <iframe id="view-frame" src=""></iframe>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, onValue, set, push } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyDAheWdYiiEBUHgbokK7kDPjMEEk7fngYQ",
+        authDomain: "abhyaslabkeys.firebaseapp.com",
+        databaseURL: "https://abhyaslabkeys-default-rtdb.firebaseio.com",
+        projectId: "abhyaslabkeys",
+        storageBucket: "abhyaslabkeys.firebasestorage.app",
+        messagingSenderId: "782150849318",
+        appId: "1:782150849318:web:79710f1e99b32644c567e7"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const dataRef = ref(db, 'studyData');
+
+    let store = {};
+    let isAdmin = false;
+    let clickCount = 0;
+    let isZoomed = false;
+
+    // Secret Admin Logic
+    document.getElementById('mainLogo').onclick = () => {
+        if(++clickCount === 5) {
+            if(prompt("System Pass:") === "admin123") {
+                isAdmin = true;
+                document.getElementById('adminPanel').style.display = 'block';
+                renderSubjects();
+            }
+            clickCount = 0;
+        }
+        setTimeout(() => clickCount = 0, 3000);
+    };
+
+    onValue(dataRef, (snap) => {
+        document.getElementById('loader-bar').style.width = "100%";
+        store = snap.val() || {};
+        renderSubjects();
+        setTimeout(() => document.getElementById('loader-bar').style.width = "0%", 400);
+    });
+
+    window.renderSubjects = () => {
+        const grid = document.getElementById('mainGrid');
+        grid.innerHTML = '';
+        Object.keys(store).forEach((id, idx) => {
+            const s = store[id];
+            grid.innerHTML += `
+                <div class="card" onclick="showUnits('${id}')">
+                    <div class="icon-box ${['bg-green', 'bg-blue', 'bg-pink', 'bg-orange'][idx % 4]}"><i class="fa-solid fa-folder"></i></div>
+                    <div class="card-info"><h3>${s.title}</h3><p>${s.units ? Object.keys(s.units).length : 0} Files</p></div>
+                    ${isAdmin ? `<i class="fa-solid fa-trash" style="margin-left:auto;color:#cbd5e1" onclick="event.stopPropagation();delItem('studyData/${id}')"></i>` : ''}
+                </div>`;
+        });
+    };
+
+    window.showUnits = (id) => {
+        const s = store[id];
+        document.getElementById('mainGrid').classList.add('hidden');
+        document.getElementById('unitArea').classList.remove('hidden');
+        document.getElementById('unitTitle').innerText = s.title;
+        const list = document.getElementById('unitList');
+        list.innerHTML = isAdmin ? `<button class="card" style="border:1px dashed var(--primary); color:var(--primary)" onclick="addUnit('${id}')">+ Add New File</button>` : '';
+        
+        if(s.units) {
+            Object.keys(s.units).forEach(uid => {
+                const u = s.units[uid];
+                list.innerHTML += `
+                    <div class="card" onclick="openMedia('${u.name}', '${u.url}')">
+                        <div class="icon-box" style="background:#f1f5f9; color:#64748b;"><i class="fa-solid fa-file-pdf"></i></div>
+                        <div class="card-info"><h3>${u.name}</h3><p>View Resource</p></div>
+                        ${isAdmin ? `<i class="fa-solid fa-trash" style="margin-left:auto;color:#ff5252" onclick="event.stopPropagation();delItem('studyData/${id}/units/${uid}')"></i>` : ''}
+                    </div>`;
+            });
+        }
+    };
+
+    window.openMedia = (name, url) => {
+        document.getElementById('vFileName').innerText = name;
+        const img = document.getElementById('view-img');
+        const frame = document.getElementById('view-frame');
+        const zoomBtn = document.getElementById('zoomBtn');
+        
+        img.style.display = 'none';
+        frame.style.display = 'none';
+        zoomBtn.style.display = 'none';
+        isZoomed = false;
+        img.style.transform = "scale(1)";
+
+        const isPdf = url.toLowerCase().includes('.pdf') || url.includes('drive.google.com');
+
+        if(isPdf) {
+            let viewerUrl = "";
+            if(url.includes('drive.google.com')) {
+                let fileId = url.split('/d/')[1].split('/')[0];
+                // Using the specific Google Docs Viewer method you requested
+                viewerUrl = `https://docs.google.com/viewer?url=https://drive.google.com/uc?id=${fileId}&embedded=true`;
+            } else {
+                viewerUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(url)}&embedded=true`;
+            }
+            frame.src = viewerUrl;
+            frame.style.display = 'block';
+        } else {
+            img.src = url;
+            img.style.display = 'block';
+            zoomBtn.style.display = 'block';
+        }
+        document.getElementById('viewer').style.display = 'block';
+    };
+
+    window.toggleZoom = () => {
+        const img = document.getElementById('view-img');
+        isZoomed = !isZoomed;
+        img.style.transform = isZoomed ? "scale(2.5)" : "scale(1)";
+        img.style.cursor = isZoomed ? "zoom-out" : "zoom-in";
+    };
+
+    window.closeViewer = () => { 
+        document.getElementById('viewer').style.display = 'none'; 
+        document.getElementById('view-frame').src = ''; 
+    };
+
+    window.goFull = () => {
+        const el = document.getElementById('viewer');
+        if (el.requestFullscreen) el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    };
+
+    window.hideUnits = () => {
+        document.getElementById('mainGrid').classList.remove('hidden');
+        document.getElementById('unitArea').classList.add('hidden');
+    };
+
+    window.addSubject = () => {
+        const t = prompt("Subject:");
+        if(t) push(ref(db, 'studyData'), { title: t });
+    };
+    window.addUnit = (sid) => {
+        const n = prompt("Name:");
+        const u = prompt("Link:");
+        if(n && u) push(ref(db, `studyData/${sid}/units`), { name: n, url: u });
+    };
+    window.delItem = (path) => { if(confirm("Delete?")) set(ref(db, path), null); };
+    window.doSearch = () => {
+        let q = document.getElementById('mSearch').value.toLowerCase();
+        document.querySelectorAll('#mainGrid .card').forEach(c => c.style.display = c.innerText.toLowerCase().includes(q) ? 'flex' : 'none');
+    };
+</script>
+</body>
+</html>
+
